@@ -1,22 +1,34 @@
 import express from "express";
+import "dotenv/config";
 import { S3 } from "aws-sdk";
 
+const getRequiredEnv = (name: string): string => {
+    const value = process.env[name];
+    if (!value) {
+        throw new Error(`Missing required environment variable: ${name}`);
+    }
+    return value;
+};
+
 const s3 = new S3({
-      accessKeyId: "AKIA54WIGCVOKYTJ7YJL",
-    secretAccessKey: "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"
-    })
+    accessKeyId: getRequiredEnv("AWS_ACCESS_KEY_ID"),
+    secretAccessKey: getRequiredEnv("AWS_SECRET_ACCESS_KEY"),
+    region: process.env.AWS_REGION || "ap-south-1",
+});
+const bucketName = getRequiredEnv("S3_BUCKET");
+const port = Number(process.env.PORT || 3002);
 
 const app = express();
 
 app.get("/*", async (req, res) => {
-    // id.100xdevs.com
+    
     const host = req.hostname;
 
     const id = host.split(".")[0];
     const filePath = req.path;
 
     const contents = await s3.getObject({
-        Bucket: "vercel",
+        Bucket: bucketName,
         Key: `dist/${id}${filePath}`
     }).promise();
     
@@ -26,4 +38,4 @@ app.get("/*", async (req, res) => {
     res.send(contents.Body);
 })
 
-app.listen(3002);
+app.listen(port);

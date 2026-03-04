@@ -1,5 +1,6 @@
 
 import express from "express";
+import "dotenv/config";
 import cors from "cors";
 import simpleGit from "simple-git";
 import { generate } from "./utils";
@@ -16,6 +17,7 @@ subscriber.connect();
 const app = express();
 app.use(cors())
 app.use(express.json());
+const port = Number(process.env.PORT || 3000);
 
 app.post("/deploy", async (req, res) => {
     const repoUrl = req.body.repoUrl;
@@ -26,8 +28,12 @@ app.post("/deploy", async (req, res) => {
     const keys: string[] = [];    
 
       for (const file of files) {
+        const normalizedKey = file
+          .slice(__dirname.length + 1)
+          .replace(/\\/g, "/");
         const key = await uploadFile(
-          file.slice(__dirname.length + 1),file
+          normalizedKey,
+          file
         );
         keys.push(key); // Collect uploaded keys
       }
@@ -52,4 +58,4 @@ app.get("/status", async (req, res) => {
     })
 })
 
-app.listen(3000);
+app.listen(port);

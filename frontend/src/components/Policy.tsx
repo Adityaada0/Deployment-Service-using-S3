@@ -8,6 +8,9 @@ import AceEditor from "react-ace";
 // Load a JSON mode and theme for AceEditor
 import "ace-builds/src-noconflict/mode-json";
 import "ace-builds/src-noconflict/theme-github";
+import "ace-builds/src-noconflict/worker-json";
+
+const POLICY_BUCKET_ARN = import.meta.env.VITE_POLICY_BUCKET_ARN || "arn:aws:s3:::cbrds";
 
 export function Policy() {
   const [policyOption, setPolicyOption] = useState("default");
@@ -18,7 +21,7 @@ export function Policy() {
           {
             Effect: "Allow",
             Action: "s3:ListBucket",
-            Resource: "arn:aws:s3:::cbrds",
+            Resource: POLICY_BUCKET_ARN,
           },
         ],
       },

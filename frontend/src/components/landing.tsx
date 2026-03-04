@@ -15,15 +15,16 @@ import { VPCSection } from "@/components/vpcSection";
 import { Navbar } from "./navbar";
 import { Policy } from "@/components/Policy";
 
-const BACKEND_UPLOAD_URL = "http://13.233.63.29:3000";
-const BACKEND_SOCKET_URL = "ws://13.233.63.29:4000";
+const BACKEND_UPLOAD_URL = import.meta.env.VITE_BACKEND_UPLOAD_URL || "http://localhost:3000";
+const BACKEND_SOCKET_URL = import.meta.env.VITE_BACKEND_SOCKET_URL || "ws://localhost:4000";
+const DEPLOYED_BASE_URL =
+  import.meta.env.VITE_DEPLOYED_BASE_URL || "http://cbrds.s3.ap-south-1.amazonaws.com";
 
 export function Landing() {
   const [repoUrl, setRepoUrl] = useState("");
   const [uploadId, setUploadId] = useState("");
   const [buttonState, setButtonState] = useState("Upload");
   const [deployed, setDeployed] = useState(false);
-  const [uploadLogsComplete, setUploadLogsComplete] = useState(false);
   const [uploadLogs, setUploadLogs] = useState<string[]>([]);
   const [deployLogs, setDeployLogs] = useState<string[]>([]);
   const [isLogVisible, setIsLogVisible] = useState(true);
@@ -60,11 +61,8 @@ export function Landing() {
 
     socket.onmessage = (event) => {
       const message = event.data;
-
-      if (uploadLogsComplete) {
-        setDeployLogs((prev) => [...prev, message]);
-        logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
-      }
+      setDeployLogs((prev) => [...prev, message]);
+      logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
     };
 
     socket.onerror = () => {
@@ -77,7 +75,7 @@ export function Landing() {
     socket.onclose = () => console.log("WebSocket disconnected");
 
     return () => socket.close();
-  }, [uploadLogsComplete]);
+  }, []);
 
   const handleInboundRuleToggle = (rule: string) => {
     setInboundRules((prev) =>
@@ -88,7 +86,6 @@ export function Landing() {
   const handleUpload = async () => {
     setUploadLogs([]);
     setDeployLogs([]);
-    setUploadLogsComplete(false);
     setDeployed(false);
     setShowDeployedURL(false); // Reset Deployed URL visibility
     setButtonState("Uploading...");
@@ -107,7 +104,7 @@ export function Landing() {
       });
 
       setUploadId(res.data.id);
-      setButtonState(`Uploading (${res.data.id})`);
+      setButtonState(`Deploying (${res.data.id})`);
 
       // Simulate Upload Logs
       const uploadLogsData = [
@@ -129,20 +126,43 @@ export function Landing() {
         "** Upload Service **",
         "******************************",
         `Running in ap-south-1 – ${res.data.id}`,
-        "Cloning completed: 227.000ms",
-        "user/ec2~: Uploading files...",
       ];
 
       uploadLogsData.forEach((line, index) => {
         setTimeout(() => {
           setUploadLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${line}`]);
-          if (index === uploadLogsData.length - 1) {
-            setUploadLogsComplete(true);
-            setButtonState(`Deploying (${res.data.id})`);
-            setTimeout(() => setShowDeployedURL(true), 2000); // Delay Deployed URL by 2 seconds
-          }
         }, index * 500); // Faster log updates
       });
+
+      for (let attempt = 0; attempt < 120; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const statusResponse = await axios.get(`${BACKEND_UPLOAD_URL}/status`, {
+          params: { id: res.data.id },
+        });
+        const status = statusResponse.data?.status;
+
+        if (status === "deployed") {
+          setDeployed(true);
+          setShowDeployedURL(true);
+          setButtonState(`Deployed (${res.data.id})`);
+          return;
+        }
+
+        if (status === "failed") {
+          setButtonState("Upload");
+          setDeployLogs((prev) => [
+            ...prev,
+            `[${new Date().toLocaleTimeString()}] Deployment failed for ID: ${res.data.id}`,
+          ]);
+          return;
+        }
+      }
+
+      setButtonState("Upload");
+      setDeployLogs((prev) => [
+        ...prev,
+        `[${new Date().toLocaleTimeString()}] Deployment timed out for ID: ${res.data.id}`,
+      ]);
     } catch (error) {
       setUploadLogs((prev) => [
         ...prev,
@@ -229,13 +249,13 @@ export function Landing() {
                 id="deployed-url"
                 readOnly
                 type="url"
-                value={`http://cbrds.s3.ap-south-1.amazonaws.com/dist/${uploadId}/index.html`}
+                value={`${DEPLOYED_BASE_URL}/dist/${uploadId}/index.html`}
               />
             </div>
             <br />
             <Button className="w-full" variant="outline">
               <a
-                href={`http://cbrds.s3.ap-south-1.amazonaws.com/dist/${uploadId}/index.html`}
+                href={`${DEPLOYED_BASE_URL}/dist/${uploadId}/index.html`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

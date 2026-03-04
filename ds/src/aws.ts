@@ -2,18 +2,28 @@ import { S3 } from "aws-sdk";
 import fs from "fs";
 import path from "path";
 
-const s3 = new S3({
-      accessKeyId: "your_accessKey ",
-    secretAccessKey: "your_secretkey"
-    })
+const getRequiredEnv = (name: string): string => {
+    const value = process.env[name];
+    if (!value) {
+        throw new Error(`Missing required environment variable: ${name}`);
+    }
+    return value;
+};
+
+const s3Config = {
+    accessKeyId: getRequiredEnv("AWS_ACCESS_KEY_ID"),
+    secretAccessKey: getRequiredEnv("AWS_SECRET_ACCESS_KEY"),
+    region: process.env.AWS_REGION || "ap-south-1",
+};
+
+const bucketName = getRequiredEnv("S3_BUCKET");
+
+const s3 = new S3(s3Config);
+
 
 // Function to dynamically update S3 bucket policy
 const updateS3PolicyForFolder = async (id: string) => {
-    const bucketName = "cbrds";
-    const s3 = new S3({
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    });
+    const s3 = new S3(s3Config);
 
     let policy;
     try {
@@ -47,7 +57,7 @@ const updateS3PolicyForFolder = async (id: string) => {
 
 export async function downloadS3Folder(prefix: string) {
     const allFiles = await s3.listObjectsV2({
-        Bucket: "cbrds",
+        Bucket: bucketName,
         Prefix: prefix,
     }).promise();
 
@@ -65,7 +75,7 @@ export async function downloadS3Folder(prefix: string) {
                     fs.mkdirSync(dirName, { recursive: true });
                 }
                 s3.getObject({
-                    Bucket: "cbrds",
+                    Bucket: bucketName,
                     Key,
                 })
                     .createReadStream()
@@ -84,7 +94,8 @@ export function copyFinalDist(id: string) {
     const folderPath = path.join(__dirname, `output/${id}/dist`);
     const allFiles = getAllFiles(folderPath);
     allFiles.forEach((file) => {
-        uploadFile(`dist/${id}/` + file.slice(folderPath.length + 1), file);
+        const relativePath = file.slice(folderPath.length + 1).replace(/\\/g, "/");
+        uploadFile(`dist/${id}/` + relativePath, file);
     });
 
     // Update S3 policy dynamically after uploading files
@@ -115,7 +126,7 @@ const uploadFile = async (fileName: string, localFilePath: string) => {
 
     const response = await s3.upload({
         Body: fileContent,
-        Bucket: "cbrds",
+        Bucket: bucketName,
         Key: fileName,
         ContentType: contentType,
     }).promise();

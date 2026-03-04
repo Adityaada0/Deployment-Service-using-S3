@@ -1,4 +1,5 @@
 import { createClient, commandOptions } from "redis";
+import "dotenv/config";
 import { copyFinalDist, downloadS3Folder } from "./aws";
 import { buildProject } from "./utils";
 import express from "express";
@@ -8,6 +9,7 @@ import { WebSocketServer, WebSocket } from "ws";
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
+const port = Number(process.env.PORT || 4000);
 
 // WebSocket Broadcast Function
 const broadcast = (message: string) => {
@@ -51,14 +53,15 @@ async function main() {
       broadcast(`[${new Date().toLocaleTimeString()}] Status updated to "deployed" for ID: ${id}`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      await publisher.hSet("status", id, "failed");
       broadcast(`[${new Date().toLocaleTimeString()}] Error processing ID ${id}: ${errorMessage}`);
     }
   }
 }
 
-// Start the WebSocket server on port 4000
-server.listen(4000, () => {
-  console.log("Build server with WebSocket listening on port 4000");
+// Start the WebSocket server
+server.listen(port, () => {
+  console.log(`Build server with WebSocket listening on port ${port}`);
 });
 
 main();
